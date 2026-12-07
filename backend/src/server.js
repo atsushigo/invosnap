@@ -22,6 +22,18 @@ const allowedOrigins = (process.env.INVOSNAP_CORS_ORIGINS || "http://localhost:5
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
+// 公開funnel網址沒有任何登入機制，刪除是唯一「無法復原」的操作，所以只針對DELETE加一道密碼關卡，
+// 新增/編輯維持開放方便demo操作。未設定INVOSNAP_DELETE_KEY時維持舊行為不擋（本機開發預設）。
+app.use((req, res, next) => {
+  if (req.method !== "DELETE") return next();
+  const requiredKey = process.env.INVOSNAP_DELETE_KEY;
+  if (!requiredKey) return next();
+  if (req.get("x-delete-key") !== requiredKey) {
+    return res.status(403).json({ error: "刪除需要正確的密碼" });
+  }
+  next();
+});
+
 app.get("/api/health", (req, res) => res.json({ ok: true, vision_configured: isVisionConfigured() }));
 app.use("/api/catalog", catalogRouter);
 app.use("/api/receipts", receiptsRouter);

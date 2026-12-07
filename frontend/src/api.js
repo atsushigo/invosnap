@@ -9,6 +9,26 @@ async function handle(res) {
   return res.json();
 }
 
+const DELETE_KEY_STORAGE = "invosnap_delete_key";
+
+// 後端只對DELETE擋密碼（見backend/.env的INVOSNAP_DELETE_KEY），第一次刪除沒帶/帶錯密碼時
+// 跳prompt要求輸入，成功後存localStorage，同一瀏覽器之後刪除不用再輸入
+async function del(url) {
+  const key = localStorage.getItem(DELETE_KEY_STORAGE) || "";
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers: key ? { "x-delete-key": key } : {},
+  });
+  if (res.status === 403) {
+    const body = await res.json().catch(() => ({}));
+    const input = window.prompt(body.error ? `${body.error}，請輸入密碼：` : "刪除需要密碼，請輸入：");
+    if (!input) throw new Error("已取消刪除");
+    localStorage.setItem(DELETE_KEY_STORAGE, input);
+    return del(url);
+  }
+  return handle(res);
+}
+
 export const api = {
   getHealth: () => fetch(`${BASE}/health`).then(handle),
 
@@ -25,7 +45,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }).then(handle),
-  deleteVendor: (id) => fetch(`${BASE}/catalog/vendors/${id}`, { method: "DELETE" }).then(handle),
+  deleteVendor: (id) => del(`${BASE}/catalog/vendors/${id}`),
 
   getStoreItems: () => fetch(`${BASE}/catalog/store-items`).then(handle),
   createStoreItem: (item) =>
@@ -40,7 +60,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }).then(handle),
-  deleteStoreItem: (code) => fetch(`${BASE}/catalog/store-items/${code}`, { method: "DELETE" }).then(handle),
+  deleteStoreItem: (code) => del(`${BASE}/catalog/store-items/${code}`),
 
   getMappings: () => fetch(`${BASE}/catalog/mappings`).then(handle),
   createMapping: (mapping) =>
@@ -55,7 +75,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }).then(handle),
-  deleteMapping: (id) => fetch(`${BASE}/catalog/mappings/${id}`, { method: "DELETE" }).then(handle),
+  deleteMapping: (id) => del(`${BASE}/catalog/mappings/${id}`),
 
   getReceipts: () => fetch(`${BASE}/receipts`).then(handle),
   getReceipt: (id) => fetch(`${BASE}/receipts/${id}`).then(handle),
@@ -74,8 +94,7 @@ export const api = {
       body: JSON.stringify(patch),
     }).then(handle),
 
-  deleteLine: (receiptId, lineId) =>
-    fetch(`${BASE}/receipts/${receiptId}/lines/${lineId}`, { method: "DELETE" }).then(handle),
+  deleteLine: (receiptId, lineId) => del(`${BASE}/receipts/${receiptId}/lines/${lineId}`),
 
   addLine: (receiptId, line) =>
     fetch(`${BASE}/receipts/${receiptId}/lines`, {
@@ -90,8 +109,7 @@ export const api = {
   reopenReceipt: (receiptId) =>
     fetch(`${BASE}/receipts/${receiptId}/reopen`, { method: "POST" }).then(handle),
 
-  deleteReceipt: (receiptId) =>
-    fetch(`${BASE}/receipts/${receiptId}`, { method: "DELETE" }).then(handle),
+  deleteReceipt: (receiptId) => del(`${BASE}/receipts/${receiptId}`),
 
   exportCsvUrl: () => `${BASE}/receipts/export/csv`,
 };
